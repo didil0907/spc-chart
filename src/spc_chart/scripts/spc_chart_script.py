@@ -1,40 +1,34 @@
-"""CLI script for the spc_chart package. Called on the command line."""
-
-import csv
+"""CLI entry point for the spc_chart package."""
 
 import click
 
-from spc_chart.spc_chart import (
-    load_counts,
-    predict_limit_dates,
-)
+from spc_chart.model import compute_xbar_r, load_subgroups, result_to_dataframe
 
 
 @click.command()
 @click.option(
     "--input",
     "input_path",
-    required=True,
     type=click.Path(exists=True, dir_okay=False),
-    help="CSV of daily counts with columns device_id, date, daily_count.",
+    required=True,
+    help="Path to the input subgroup CSV file.",
 )
 @click.option(
     "--output",
     "output_path",
-    required=True,
     type=click.Path(dir_okay=False),
-    help="CSV file to write: one limit date per device.",
+    required=True,
+    help="Path to write the computed SPC results CSV.",
 )
 @click.version_option()
-def spc_chart_cli(input_path, output_path):
-    """Write the predicted usage-limit date of each device."""
+def spc_chart_cli(input_path: str, output_path: str) -> None:
+    """Compute X-Bar and R control chart limits and alarms from a CSV file."""
     try:
-        dates = predict_limit_dates(load_counts(input_path))
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    with open(output_path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(["device_id", "limit_date"])
-        for device_id, limit_date in sorted(dates.items()):
-            writer.writerow([device_id, limit_date.isoformat()])
-    click.echo(f"Wrote {len(dates)} limit dates to {output_path}")
+        df = load_subgroups(input_path)
+        result = compute_xbar_r(df)
+        out_df = result_to_dataframe(result)
+        out_df.to_csv(output_path, index=False)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(f"Wrote {len(out_df)} subgroup results to {output_path}")
